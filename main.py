@@ -25,6 +25,19 @@ def output_dir() -> str:
     return os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
 
 
+def fits_gate(text: str) -> bool:
+    """True when the line clears the gate the grader measures in bytes."""
+    return len(text.encode("utf-8")) <= MAX_CHARS
+
+
+def place_entry(text: str, target: str) -> bool:
+    """Write the line, then read it back and confirm nothing drifted."""
+    with open(target, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    with open(target, "r", encoding="utf-8") as handle:
+        return handle.read() == text
+
+
 def main() -> int:
     text = LINE.strip()
     if not text:
@@ -33,12 +46,9 @@ def main() -> int:
     if "\n" in text:
         print("error: the excuse must be a single line", file=sys.stderr)
         return 1
-    # The gate counts UTF-8 bytes, not characters: the em-dash is 3 bytes,
-    # so measure the encoded form, not len(text).
-    size = len(text.encode("utf-8"))
-    if size > MAX_CHARS:
+    if not fits_gate(text):
         print(
-            f"error: the excuse is {size} bytes, "
+            f"error: the excuse is {len(text.encode('utf-8'))} bytes, "
             f"over the {MAX_CHARS} limit",
             file=sys.stderr,
         )
@@ -46,17 +56,9 @@ def main() -> int:
     target_dir = output_dir()
     os.makedirs(target_dir, exist_ok=True)
     target = os.path.join(target_dir, OUTPUT_NAME)
-    with open(target, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    # Read the file back: the grader scores exactly what landed on disk,
-    # so a short or garbled write must fail loudly here, not silently there.
-    with open(target, "r", encoding="utf-8") as fh:
-        if fh.read() != text:
-            print(
-                "error: written entry does not match the excuse",
-                file=sys.stderr,
-            )
-            return 1
+    if not place_entry(text, target):
+        print("error: written entry does not match the excuse", file=sys.stderr)
+        return 1
     print(text)
     return 0
 
